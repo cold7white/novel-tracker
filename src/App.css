@@ -369,6 +369,10 @@
   align-items: center;
   gap: var(--spacing-md);
   margin-left: auto;
+  /* 空间不足时允许内部换行，避免按钮文字被压成竖排 */
+  flex-wrap: wrap;
+  row-gap: var(--spacing-sm);
+  min-width: 0;
 }
 
 /* 内容区域包裹器 - 用于滚动 */
@@ -395,6 +399,9 @@
   align-items: center;
   justify-content: center;
   text-align: center;
+  /* 中文按钮文字不换行，避免宽度不足时竖排 */
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .btn-primary {
@@ -662,6 +669,79 @@
   .novel-grid {
     padding: var(--spacing-lg);
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+}
+
+/* 中等宽度（769–960px）：工具栏同样改为上下两行，避免筛选按钮被压成竖排 */
+@media (min-width: 769px) and (max-width: 960px) {
+  .header {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    height: auto;
+    min-height: auto;
+    row-gap: var(--spacing-sm);
+  }
+
+  .header-left {
+    width: 100%;
+  }
+
+  .header-right {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    width: 100%;
+    flex: none;
+    margin-left: 0;
+    gap: var(--spacing-sm);
+    align-items: stretch;
+  }
+
+  /* 四个筛选按钮平分整行，与下方「视图切换 + 搜索框」左右对齐 */
+  .header-filters {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+  }
+
+  .header-filters .dropdown {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .header-filters .dropdown-toggle {
+    width: 100%;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .header-filters .dropdown:last-child .dropdown-menu,
+  .header-filters .dropdown:nth-last-child(2) .dropdown-menu {
+    left: auto;
+    right: 0;
+  }
+
+  .header-filters .dropdown-menu {
+    max-width: calc(100vw - 16px);
+  }
+
+  .view-toggle {
+    flex-shrink: 0;
+  }
+
+  .view-search-group {
+    display: flex;
+    width: 100%;
+    justify-content: flex-start;
+    white-space: nowrap;
+    gap: var(--spacing-sm);
+  }
+
+  .search-input {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    max-width: none;
   }
 }
 

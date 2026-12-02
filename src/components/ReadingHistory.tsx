@@ -140,7 +140,7 @@ const ReadingHistory: React.FC<ReadingHistoryProps> = ({ sessions, novelStatus, 
                         <DatePicker
                           value={session.endDate || ''}
                           onChange={(value) => updateSession(session.id, 'endDate', value)}
-                          placeholder="结束日期(选填)"
+                          placeholder="结束日期"
                         />
                         <div className="session-edit-actions">
                           <button

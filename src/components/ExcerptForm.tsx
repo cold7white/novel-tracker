@@ -15,7 +15,7 @@ const ExcerptForm: React.FC<ExcerptFormProps> = ({ excerpt, onSave, onCancel }) 
   const [pageNumber, setPageNumber] = useState('');
   const [excerptDate, setExcerptDate] = useState('');
   const [note, setNote] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [tags, setTags] = useState<string[]>([]);
 
   // 生成当前日期
   useEffect(() => {
@@ -32,25 +32,25 @@ const ExcerptForm: React.FC<ExcerptFormProps> = ({ excerpt, onSave, onCancel }) 
       setPageNumber(excerpt.pageNumber ? String(excerpt.pageNumber) : '');
       setNote(excerpt.note || '');
       setExcerptDate(excerpt.excerptDate || '');
+      setTags(excerpt.tags || []);
     }
   }, [excerpt]);
 
-  const handleSave = async () => {
+  const handleSave = () => {
     if (!content.trim()) {
       alert('请输入摘录内容');
       return;
     }
-    if (saving) return;
-    setSaving(true);
     onSave({
       content: content.trim(),
       chapter: chapter.trim(),
       pageNumber: pageNumber.trim() ? parseInt(pageNumber) : undefined,
       excerptDate: excerptDate || undefined,
-      tags: [],
-      note: note.trim()
+      tags,
+      note: note.trim(),
+      aiAnalysis: excerpt?.aiAnalysis,
+      aiGeneratedAt: excerpt?.aiGeneratedAt,
     });
-    setSaving(false);
   };
 
   return (
@@ -126,8 +126,8 @@ const ExcerptForm: React.FC<ExcerptFormProps> = ({ excerpt, onSave, onCancel }) 
           <button className="action-btn cancel-btn" onClick={onCancel}>
             取消
           </button>
-          <button className="action-btn save-btn" onClick={handleSave} disabled={saving}>
-            {saving ? '保存中...' : excerpt ? '保存' : '添加'}
+          <button className="action-btn save-btn" onClick={handleSave}>
+            {excerpt ? '保存' : '添加'}
           </button>
         </div>
       </div>

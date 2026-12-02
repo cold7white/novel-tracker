@@ -2,12 +2,10 @@ import React, { createContext, useContext, useState, useEffect, useRef, type Rea
 import type { Novel, CreateNovelInput, UpdateNovelInput, ReadingSession } from '../types/novel';
 import type { Category } from '../types/category';
 import type { Excerpt, CreateExcerptInput, UpdateExcerptInput } from '../types/excerpt';
-import type { AISettings } from '../types/ai';
 import { generateId } from '../utils/generateId';
 import { useAuth } from './AuthContext';
 import { supabase, isSupabaseConfigured } from '../lib/supabase/client';
-import { novelQueries, categoryQueries, userSettingsQueries } from '../lib/supabase/queries';
-import { loadAISettings, saveAISettings } from '../lib/ai/service';
+import { novelQueries, categoryQueries } from '../lib/supabase/queries';
 
 interface NovelContextType {
   novels: Novel[];
@@ -28,7 +26,6 @@ interface NovelContextType {
   updateExcerpt: (novelId: string, excerptId: string, updates: UpdateExcerptInput) => Promise<void>;
   deleteExcerpt: (novelId: string, excerptId: string) => Promise<void>;
   getExcerpts: (novelId: string) => Excerpt[];
-  syncAISettingsToCloud: (settings: AISettings) => Promise<void>;
 }
 
 const NovelContext = createContext<NovelContextType | undefined>(undefined);
@@ -334,34 +331,6 @@ export const NovelProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     }
   };
 
-  // 从 Supabase 同步 AI 设置
-  const syncAISettingsFromSupabase = async (userId: string) => {
-    if (!isSupabaseConfigured || !supabase) return;
-    try {
-      const data = await userSettingsQueries.get(userId);
-      if (data?.ai_settings && Object.keys(data.ai_settings).length > 0) {
-        const remoteSettings = data.ai_settings as unknown as AISettings;
-        const localSettings = loadAISettings();
-        // 优先使用有 API Key 的那一端
-        if (!localSettings?.apiKey && remoteSettings.apiKey) {
-          saveAISettings(remoteSettings);
-        }
-      }
-    } catch (error) {
-      console.error('Failed to sync AI settings:', error);
-    }
-  };
-
-  // 同步 AI 设置到 Supabase
-  const syncAISettingsToSupabase = async (userId: string, settings: AISettings) => {
-    if (!isSupabaseConfigured || !supabase) return;
-    try {
-      await userSettingsQueries.upsert(userId, settings as unknown as Record<string, unknown>);
-    } catch (error) {
-      console.error('Failed to sync AI settings to Supabase:', error);
-    }
-  };
-
   // 当用户登录状态改变时，同步数据
   // 用 ref 追踪上一次 user，区分"初始化"和"退出登录"
   const prevUserRef = useRef<string | null>(null);
@@ -371,8 +340,6 @@ export const NovelProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
     if (user) {
       syncFromSupabase();
-      // 同步 AI 设置
-      syncAISettingsFromSupabase(user.id);
     } else if (prevUser && !user) {
       // 用户主动退出登录，清空数据
       setNovels([]);
@@ -740,13 +707,6 @@ export const NovelProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       updateExcerpt,
       deleteExcerpt,
       getExcerpts,
-      syncAISettingsToCloud: async (settings) => {
-      if (user) {
-        await syncAISettingsToSupabase(user.id, settings);
-      }
-      // 同时保存到 localStorage 以确保持久化
-      saveAISettings(settings);
-    },
     }}>
       {children}
     </NovelContext.Provider>

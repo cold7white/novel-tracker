@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { Novel } from '../types/novel';
 import { getLatestReadingDate } from '../types/novel';
-import type { Excerpt, CreateExcerptInput } from '../types/excerpt';
+import type { Excerpt, CreateExcerptInput, ExcerptAIAnalysis } from '../types/excerpt';
 import { useNovels } from '../contexts/NovelContext';
 import ExcerptForm from './ExcerptForm';
 import ExcerptList from './ExcerptList';
@@ -209,6 +209,34 @@ const NovelDetail: React.FC<NovelDetailProps> = ({ novel, onUpdate, onBack, init
     setEditingExcerpt(null);
   };
 
+  // AI 知书里解读书摘后，把结果写回这条书摘（顺便把主题并进标签）
+  const handleSaveExcerptAnalysis = async (excerptId: string, analysis: ExcerptAIAnalysis) => {
+    const target = excerpts.find(e => e.id === excerptId);
+    if (!target) return;
+
+    const tags = [...(target.tags || [])];
+    analysis.themes.forEach((t) => {
+      const name = t.trim();
+      if (name && !tags.includes(name)) tags.push(name);
+    });
+
+    try {
+      await updateExcerpt(novel.id, excerptId, {
+        content: target.content,
+        chapter: target.chapter,
+        pageNumber: target.pageNumber,
+        excerptDate: target.excerptDate,
+        tags,
+        note: target.note,
+        aiAnalysis: analysis,
+        aiGeneratedAt: new Date().toISOString(),
+      });
+      setExcerpts(getExcerpts(novel.id));
+    } catch (error) {
+      console.error('Failed to save excerpt analysis:', error);
+    }
+  };
+
   const getStatusText = () => {
     switch (novel.status) {
       case 'reading': return '在读';
@@ -289,7 +317,7 @@ const NovelDetail: React.FC<NovelDetailProps> = ({ novel, onUpdate, onBack, init
           <div className="detail-meta">
             {!isEditing && (
               <div className="detail-view-mode">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 'var(--spacing-sm)', marginBottom: 'var(--spacing-md)' }}>
+                <div className="detail-title-row">
                   <h2 className="detail-title">{novel.title}</h2>
                   <button className="edit-info-btn" onClick={(e) => {
                     e.stopPropagation();
@@ -301,47 +329,47 @@ const NovelDetail: React.FC<NovelDetailProps> = ({ novel, onUpdate, onBack, init
                     编辑
                   </button>
                 </div>
-                <div className="meta-row">
-                  <span className="meta-label">作者:</span>
-                  <span>{novel.author || '未知作者'}</span>
-                </div>
-                <div className="meta-row">
-                  <span className="meta-label">状态:</span>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <div className="detail-meta-inline">
+                  <span className="meta-pill">
+                    <span className="meta-label">作者</span>
+                    <span>{novel.author || '未知作者'}</span>
+                  </span>
+                  <span className="meta-pill">
+                    <span className="meta-label">状态</span>
                     <span className={`status-indicator status-${novel.status}`}></span>
                     {getStatusText()}
                   </span>
-                </div>
-                <div className="meta-row">
-                  <span className="meta-label">评分:</span>
-                  <div className="rating">{renderStars()}</div>
-                </div>
-                <div className="meta-row">
-                  <span className="meta-label">标签:</span>
-                  <div className="tags">
-                    {novel.tags.length > 0 ? (
-                      novel.tags.map((tag, index) => (
-                        <span key={index} className="tag">{tag}</span>
-                      ))
-                    ) : (
-                      <span className="no-tags">暂无标签</span>
-                    )}
-                  </div>
-                </div>
-                {getLatestReadingDate(novel.readingSessions || []) && (
-                  <div className="meta-row">
-                    <span className="meta-label">阅读:</span>
-                    <div className="novel-reading-date">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" strokeWidth="2" style={{ marginRight: '4px', verticalAlign: 'text-bottom' }}>
-                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                        <line x1="16" y1="2" x2="16" y2="6"></line>
-                        <line x1="8" y1="2" x2="8" y2="6"></line>
-                        <line x1="3" y1="10" x2="21" y2="10"></line>
-                      </svg>
-                      {getLatestReadingDate(novel.readingSessions || [])}
+                  <span className="meta-pill">
+                    <span className="meta-label">评分</span>
+                    <div className="rating">{renderStars()}</div>
+                  </span>
+                  <span className="meta-pill meta-pill-tags">
+                    <span className="meta-label">标签</span>
+                    <div className="tags">
+                      {novel.tags.length > 0 ? (
+                        novel.tags.map((tag, index) => (
+                          <span key={index} className="tag">{tag}</span>
+                        ))
+                      ) : (
+                        <span className="no-tags">暂无标签</span>
+                      )}
                     </div>
-                  </div>
-                )}
+                  </span>
+                  {getLatestReadingDate(novel.readingSessions || []) && (
+                    <span className="meta-pill">
+                      <span className="meta-label">阅读</span>
+                      <div className="novel-reading-date">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" strokeWidth="2" style={{ marginRight: '4px', verticalAlign: 'text-bottom' }}>
+                          <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                          <line x1="16" y1="2" x2="16" y2="6"></line>
+                          <line x1="8" y1="2" x2="8" y2="6"></line>
+                          <line x1="3" y1="10" x2="21" y2="10"></line>
+                        </svg>
+                        {getLatestReadingDate(novel.readingSessions || [])}
+                      </div>
+                    </span>
+                  )}
+                </div>
               </div>
             )}
             {isEditing && (
@@ -529,6 +557,8 @@ const NovelDetail: React.FC<NovelDetailProps> = ({ novel, onUpdate, onBack, init
                 title={novel.title}
                 author={novel.author}
                 aiContent={novel.aiContent}
+                excerpts={excerpts}
+                onSaveExcerptAnalysis={handleSaveExcerptAnalysis}
                 onSaveContent={(content) => onUpdate(novel.id, {
                   aiContent: content,
                   aiContentUpdatedAt: new Date().toISOString()

@@ -15,6 +15,7 @@ const ExcerptDetail: React.FC<ExcerptDetailProps> = ({ excerpt, onSave, onClose 
   const [pageNumber, setPageNumber] = useState(excerpt.pageNumber ? String(excerpt.pageNumber) : '');
   const [excerptDate, setExcerptDate] = useState(excerpt.excerptDate || '');
   const [note, setNote] = useState(excerpt.note || '');
+  const [tags] = useState<string[]>(excerpt.tags || []);
 
   const handleSave = () => {
     if (!content.trim()) {
@@ -26,8 +27,11 @@ const ExcerptDetail: React.FC<ExcerptDetailProps> = ({ excerpt, onSave, onClose 
       chapter: chapter.trim(),
       pageNumber: pageNumber.trim() ? parseInt(pageNumber) : undefined,
       excerptDate: excerptDate || undefined,
-      tags: [],
-      note: note.trim()
+      // 保留原有标签与 AI 解读结果，避免编辑一次就被清空
+      tags,
+      note: note.trim(),
+      aiAnalysis: excerpt.aiAnalysis,
+      aiGeneratedAt: excerpt.aiGeneratedAt,
     });
     onClose();
   };
