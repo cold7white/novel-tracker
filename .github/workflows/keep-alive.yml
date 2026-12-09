@@ -1,56 +1,75 @@
-# Supabase 免费版项目连续 7 天无 API 活动会被自动暂停。
-# 此 workflow 每 2 天主动请求一次健康检查端点，保持项目处于活跃状态。
+# Supabase 免费版项目连续 7 天无「数据库/接口活动」会被自动暂停。
+# 关键点：/auth/v1/health 只是 GoTrue 自身的健康检查，不等于数据库活动，
+# 单靠它并不能可靠地重置计时器。所以这里改成直接查一张表（PostgREST），
+# 这是真实的数据库读操作，才算有效活动。
 #
-# 注意：Supabase 的 /auth/v1/health 端点必须携带 apikey 请求头，
-# 否则会返回 401（No API key found），被误判为失败。
-# apikey 从仓库 Secret: SUPABASE_ANON_KEY 读取，不要硬编码在文件里。
+# 需要仓库 Secret：SUPABASE_ANON_KEY（Settings > Secrets and variables > Actions）
+# anon/publishable key 是前端公开变量，放进 Actions Secret 不会泄露额外权限。
 name: Keep Supabase Alive
 
 on:
   schedule:
-    # 每 2 天运行一次（UTC 16:23，约北京时间次日 00:23）
-    # 使用非整点分钟，避开 GitHub Actions 调度高峰
-    - cron: '23 16 */2 * *'
-  # 支持在 Actions 页面手动触发
+    # 每天一次（UTC 16:23 ≈ 北京时间次日 00:23）
+    # 不要用 */2 天，GitHub 定时任务经常延迟甚至丢跑，日频更稳
+    - cron: '23 16 * * *'
+  # 支持在 Actions 页面手动触发（换 key、改配置后先手动跑一次验证）
   workflow_dispatch:
 
-# 同一时刻只允许一个保活任务，避免重复运行
 concurrency:
   group: keep-supabase-alive
   cancel-in-progress: false
 
 jobs:
   ping:
-    name: Ping services
+    name: Ping Supabase
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Ping Supabase auth health endpoint
+      - name: Check secret
         env:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           if [ -z "$SUPABASE_ANON_KEY" ]; then
-            echo "::error::缺少 Secret: SUPABASE_ANON_KEY，请在仓库 Settings > Secrets and variables > Actions 中添加"
-            exit 1
-          fi
-          STATUS=$(curl -sS -o /tmp/health.json -w "%{http_code}" \
-            -H "apikey: $SUPABASE_ANON_KEY" \
-            "https://wwmwcjinwrxgpvdirkbu.supabase.co/auth/v1/health")
-          echo "Supabase health HTTP status: $STATUS"
-          echo "Response body:"
-          cat /tmp/health.json
-          if [ "$STATUS" != "200" ]; then
-            echo "::error::Supabase health check failed with status $STATUS"
+            echo "::error::缺少 Secret: SUPABASE_ANON_KEY。请到 Settings > Secrets and variables > Actions 添加，Name 必须完全一致。"
             exit 1
           fi
 
+      - name: Ping Supabase (real database read)
+        env:
+          SUPABASE_URL: https://wwmwcjinwrxgpvdirkbu.supabase.co
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          ok=0
+          # 依次尝试：主表查询 → 分类表查询 → auth 健康检查
+          for path in "/rest/v1/novels?select=id&limit=1" "/rest/v1/categories?select=id&limit=1" "/auth/v1/health"; do
+            STATUS=$(curl -sS -o /tmp/body.txt -w "%{http_code}" --max-time 30 \
+              -H "apikey: $SUPABASE_ANON_KEY" \
+              -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+              "${SUPABASE_URL}${path}" || echo "000")
+            echo "${path} -> HTTP ${STATUS}"
+            head -c 200 /tmp/body.txt || true
+            echo ""
+            if [ "$STATUS" = "200" ]; then
+              ok=1
+            fi
+            # 503 通常意味着项目已被暂停，不用再试其余端点
+            if [ "$STATUS" = "503" ]; then
+              echo "::error::Supabase 返回 503，项目可能已被暂停。请到 https://supabase.com/dashboard/project/wwmwcjinwrxgpvdirkbu 点击 Restore project。"
+              exit 1
+            fi
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::error::所有端点都没有返回 200，保活失败。"
+            exit 1
+          fi
+          echo "Supabase 保活成功。"
+
       - name: Ping deployed Vercel site
         run: |
-          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" \
-            "https://novel-tracker-khaki.vercel.app/")
+          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 30 \
+            "https://novel-tracker-khaki.vercel.app/" || echo "000")
           echo "Vercel site HTTP status: $STATUS"
-          # 站点只要能响应即可，不因为非 200（如重定向）让任务失败
           if [ "$STATUS" = "000" ]; then
-            echo "::error::Vercel site is unreachable"
+            echo "::error::Vercel 站点不可达"
             exit 1
           fi
