@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { streamBookInfo } from '../lib/ai/service';
 import { analyzeExcerpt } from '../lib/ai/note-assistant';
+import { getGatewayKey, setGatewayKey } from '../lib/ai/gateway';
 import type { Excerpt, ExcerptAIAnalysis } from '../types/excerpt';
 import './AIBookTab.css';
 
@@ -41,6 +42,11 @@ const AIBookTab: React.FC<AIBookTabProps> = ({
   const [analysis, setAnalysis] = useState<ExcerptAIAnalysis | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [savedHint, setSavedHint] = useState(false);
+
+  // ── 连接设置（服务器连不上时，用浏览器直连校内网关）────────────────────────
+  const [keyOpen, setKeyOpen] = useState(false);
+  const [keyValue, setKeyValue] = useState(() => getGatewayKey());
+  const [keySaved, setKeySaved] = useState(false);
 
   useEffect(() => {
     if (aiContent) setContent(aiContent);
@@ -170,7 +176,37 @@ const AIBookTab: React.FC<AIBookTabProps> = ({
           书摘解读
           {excerpts.length > 0 && <span className="ai-book-count">{excerpts.length}</span>}
         </button>
+
+        <button
+          className={`ai-book-conn${keyValue.trim() ? ' ai-book-conn--on' : ''}`}
+          onClick={() => { setKeyOpen(v => !v); setKeySaved(false); }}
+          title={keyValue.trim() ? '已启用浏览器直连' : 'AI 连不上？点这里设置浏览器直连'}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M9 2h2v5H9zm4 0h2v5h-2zM7 8h10v3a5 5 0 01-5 5 5 5 0 01-5-5zm4 8h2v6h-2z"/>
+          </svg>
+        </button>
       </div>
+
+      {/* 直连设置 */}
+      {keyOpen && (
+        <div className="ai-book-key">
+          <input
+            type="password"
+            className="ai-book-key-input"
+            placeholder="粘贴校内网关 key，仅保存在本机浏览器"
+            value={keyValue}
+            onChange={(e) => { setKeyValue(e.target.value); setKeySaved(false); }}
+          />
+          <button
+            className="btn btn-secondary ai-book-key-btn"
+            onClick={() => { setGatewayKey(keyValue); setKeyValue(getGatewayKey()); setKeySaved(true); }}
+          >
+            保存
+          </button>
+          {keySaved && <span className="ai-book-key-hint">已保存，服务器连不上时会自动改用直连</span>}
+        </div>
+      )}
 
       {/* 错误 */}
       {error && (
