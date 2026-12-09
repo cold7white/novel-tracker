@@ -166,9 +166,28 @@ async function callUpstream(body: Record<string, any>, stream: boolean): Promise
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${API_KEY}`,
+      Accept: 'application/json',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     },
     body: JSON.stringify({ model: MODEL, ...body, stream }),
   });
+}
+
+/** 诊断：探测上游网关是否可达，返回真实的网络错误原因 */
+async function diagnoseUpstream(): Promise<{ ok: boolean; status?: number; detail: string }> {
+  const started = Date.now();
+  try {
+    const r = await fetch(`${BASE_URL}/models`, {
+      headers: { Authorization: `Bearer ${API_KEY}` },
+      signal: AbortSignal.timeout(12000),
+    });
+    return { ok: r.ok, status: r.status, detail: `HTTP ${r.status}，耗时 ${Date.now() - started}ms` };
+  } catch (err: any) {
+    const cause = err?.cause;
+    const code = cause?.code || cause?.name || '';
+    const msg = cause?.message || err?.message || '未知错误';
+    return { ok: false, detail: `fetch 失败：${code ? code + ' / ' : ''}${msg}` };
+  }
 }
 
 function friendly(status: number, detail: string): { code: string; message: string } {
@@ -216,6 +235,18 @@ export default async function handler(req: Req, res: Res) {
   const payload = body?.payload || {};
 
   try {
+    if (task === 'diagnose') {
+      const d = await diagnoseUpstream();
+      return res.status(d.ok ? 200 : 502).json({
+        code: d.ok ? 'OK' : 'NETWORK',
+        message: d.detail,
+        baseUrl: BASE_URL,
+        model: MODEL,
+        hasKey: Boolean(API_KEY),
+        region: process.env.VERCEL_REGION || 'unknown',
+      });
+    }
+
     if (task === 'book-info') {
       if (!payload.title) return res.status(400).json({ code: 'BAD_REQUEST', message: '缺少书名' });
 
@@ -308,9 +339,11 @@ export default async function handler(req: Req, res: Res) {
 
     return res.status(400).json({ code: 'BAD_REQUEST', message: `未知任务类型：${task}` });
   } catch (err: any) {
+    const cause = err?.cause;
+    const causeText = cause ? [cause.code, cause.message].filter(Boolean).join(' / ') : '';
     const message = err?.name === 'AbortError'
       ? '请求超时或已取消，请重试'
-      : `网络请求失败：${err?.message || '未知错误'}`;
+      : `网络请求失败：${err?.message || '未知错误'}${causeText ? `（${causeText}）` : ''}`;
     return res.status(502).json({ code: 'NETWORK', message });
   }
 }
