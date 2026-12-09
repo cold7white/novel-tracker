@@ -6,7 +6,8 @@
   "framework": "vite",
   "functions": {
     "api/ai.ts": {
-      "maxDuration": 120
+      "maxDuration": 120,
+      "regions": ["hkg1"]
     }
   },
   "env": {
